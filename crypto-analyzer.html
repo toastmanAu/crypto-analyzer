@@ -573,16 +573,19 @@
 
     function removeIndicatorSeries(names) {
       names.forEach(n => {
-        if (state.series[n]) {
-          try { state.series[n].remove(); } catch {}
+        if (state.series[n] && state.chart) {
+          try { state.chart.removeSeries(state.series[n]); } catch {}
           delete state.series[n];
         }
       });
     }
 
     function removePane(name) {
-      if (state.panes[name]) {
-        try { state.chart.removePane(state.panes[name]); } catch {}
+      if (state.panes[name] && state.chart) {
+        try {
+          const idx = state.chart.panes().indexOf(state.panes[name]);
+          if (idx !== -1) state.chart.removePane(idx);
+        } catch {}
         delete state.panes[name];
       }
     }
@@ -667,13 +670,15 @@
         const pane = ensurePane('rsi', 100);
         if (!state.series.rsi) {
           state.series.rsi = pane.addSeries(LightweightCharts.LineSeries, { color: '#ffcc00', lineWidth: 1.5, title: 'RSI', autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
-          pane.addSeries(LightweightCharts.LineSeries, { color: '#ff4d6d', lineStyle: LightweightCharts.LineStyle.Dashed, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) }).setData(times.map(t => ({ time: t, value: 70 })));
-          pane.addSeries(LightweightCharts.LineSeries, { color: '#00d084', lineStyle: LightweightCharts.LineStyle.Dashed, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) }).setData(times.map(t => ({ time: t, value: 30 })));
+          state.series.rsi70 = pane.addSeries(LightweightCharts.LineSeries, { color: '#ff4d6d', lineStyle: LightweightCharts.LineStyle.Dashed, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+          state.series.rsi70.setData(times.map(t => ({ time: t, value: 70 })));
+          state.series.rsi30 = pane.addSeries(LightweightCharts.LineSeries, { color: '#00d084', lineStyle: LightweightCharts.LineStyle.Dashed, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+          state.series.rsi30.setData(times.map(t => ({ time: t, value: 30 })));
         }
         const rsi = calculateRSI(closes, 14);
         state.series.rsi.setData(times.map((t, i) => rsi[i] != null ? { time: t, value: rsi[i] } : null).filter(Boolean));
       } else {
-        removeIndicatorSeries(['rsi']);
+        removeIndicatorSeries(['rsi', 'rsi70', 'rsi30']);
         removePane('rsi');
       }
 
