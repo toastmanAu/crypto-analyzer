@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crypto Coin Analyzer — CKB by default</title>
+  <script src="https://unpkg.com/lightweight-charts@5.0.9/dist/lightweight-charts.standalone.production.js"></script>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #13161d;
+      --panel-2: #1a1e28;
+      --border: #262b36;
+      --text: #e6e9ef;
+      --muted: #8b92a8;
+      --accent: #00d084;
+      --accent-dim: #00d08420;
+      --danger: #ff4d6d;
+      --warn: #ffcc00;
+      --info: #4dabf7;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    header {
+      padding: 14px 22px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: 0.3px;
+    }
+    .brand span { color: var(--accent); }
+    .search-wrap { position: relative; flex: 1; min-width: 220px; max-width: 420px; }
+    .search-wrap input {
+      width: 100%;
+      padding: 10px 14px 10px 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      outline: none;
+      font-size: 0.95rem;
+    }
+    .search-wrap::before {
+      content: "🔎";
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 0.9rem;
+      opacity: 0.7;
+    }
+    .search-results {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      max-height: 320px;
+      overflow-y: auto;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: none;
+      box-shadow: 0 12px 28px #00000055;
+    }
+    .search-results.open { display: block; }
+    .coin-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      cursor: pointer;
+      border-bottom: 1px solid var(--border);
+    }
+    .coin-row:hover, .coin-row.active { background: #ffffff0a; }
+    .coin-row img { width: 22px; height: 22px; border-radius: 50%; background: var(--panel); }
+    .coin-row small { color: var(--muted); margin-left: auto; font-size: 0.75rem; }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-left: auto;
+    }
+    .pill-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    button, .pill {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:hover, .pill:hover { border-color: var(--muted); background: #ffffff08; }
+    button.active, .pill.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    main { flex: 1; padding: 18px 22px; display: grid; grid-template-columns: 1fr 300px; gap: 18px; min-height: 0; }
+    @media (max-width: 920px) {
+      main { grid-template-columns: 1fr; }
+      .toolbar { margin-left: 0; width: 100%; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .hero {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .hero img { width: 46px; height: 46px; border-radius: 50%; background: var(--panel-2); }
+    .hero h1 { margin: 0; font-size: 1.35rem; }
+    .hero .symbol { color: var(--muted); font-weight: 600; text-transform: uppercase; }
+    .price-block { margin-left: auto; text-align: right; }
+    .price { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.5px; }
+    .change { font-size: 0.9rem; font-weight: 600; }
+    .up { color: var(--accent); }
+    .down { color: var(--danger); }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .stat { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; }
+    .stat label { display: block; color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat value { display: block; margin-top: 4px; font-weight: 700; font-size: 0.98rem; }
+    .chart-wrap { position: relative; height: 520px; border-radius: 12px; overflow: hidden; background: var(--panel-2); border: 1px solid var(--border); }
+    #chart { width: 100%; height: 100%; }
+    .chart-loading {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: #00000066; backdrop-filter: blur(2px); font-size: 0.95rem; pointer-events: none;
+    }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+    .control-section { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .control-section > span { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; margin-right: 4px; }
+    .sidebar { display: flex; flex-direction: column; gap: 14px; }
+    .indicators { display: flex; flex-direction: column; gap: 8px; }
+    .indicators label {
+      display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px;
+      background: var(--panel-2); border: 1px solid var(--border); cursor: pointer; font-size: 0.9rem;
+    }
+    .indicators input { accent-color: var(--accent); width: 16px; height: 16px; }
+    .status {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted);
+      margin-top: 6px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.ok { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .dot.warn { background: var(--warn); }
+    .dot.err { background: var(--danger); }
+    .footer-note { color: var(--muted); font-size: 0.75rem; line-height: 1.5; }
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; z-index: 50;
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 16px; box-shadow: 0 12px 28px #00000055;
+      display: none; max-width: 340px; font-size: 0.9rem;
+    }
+    .toast.show { display: block; }
+    .toast.error { border-color: var(--danger); }
+    .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.8em; background: #ffffff10; padding: 1px 5px; border-radius: 4px; }
+    .file-warning {
+      display: none; background: #2a1a10; border-bottom: 1px solid #5c3d2e; color: #ffccaa;
+      padding: 14px 22px; font-size: 0.95rem; line-height: 1.5;
+    }
+    .file-warning.show { display: block; }
+    .file-warning code {
+      background: #00000055; padding: 3px 8px; border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      user-select: all; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="fileWarning" class="file-warning">
+    <strong>⚠ Opened from a file:// URL</strong><br>
+    Browsers block cross-origin API calls from local files. Please serve this page over HTTP to load live data:<br>
+    <code id="serveCommand">python3 -m http.server 8080</code> in this folder, then open <a id="serveLink" href="http://localhost:8080/crypto-analyzer.html" style="color:#4dabf7">http://localhost:8080/crypto-analyzer.html</a>
+  </div>
+  <header>
+    <div class="brand"><span>◆</span> Coin Analyzer</div>
+    <div class="search-wrap">
+      <input id="searchInput" type="text" placeholder="Search coins (e.g. bitcoin, CKB, ethereum)…" autocomplete="off" />
+      <div id="searchResults" class="search-results"></div>
+    </div>
+    <div class="toolbar">
+      <button id="refreshBtn" title="Fetch latest price now">↻ Refresh</button>
+      <button id="autoBtn" class="active" title="Auto-update every 60s">● Auto</button>
+      <span style="color:var(--muted);font-size:.8rem">via CoinGecko / Binance (free)</span>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <div class="card">
+        <div class="hero">
+          <img id="coinLogo" src="" alt="" />
+          <div>
+            <h1 id="coinName">Nervos Network</h1>
+            <span class="symbol" id="coinSymbol">CKB</span>
+          </div>
+          <div class="price-block">
+            <div class="price" id="priceDisplay">—</div>
+            <div class="change" id="changeDisplay">—</div>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat"><label>Market Cap</label><value id="mcap">—</value></div>
+          <div class="stat"><label>24h Volume</label><value id="volume">—</value></div>
+          <div class="stat"><label>24h High</label><value id="high24">—</value></div>
+          <div class="stat"><label>24h Low</label><value id="low24">—</value></div>
+          <div class="stat"><label>Circulating</label><value id="supply">—</value></div>
+          <div class="stat"><label>Rank</label><value id="rank">—</value></div>
+        </div>
+
+        <div class="chart-wrap">
+          <div id="chart"></div>
+          <div id="chartLoading" class="chart-loading" style="display:none">Loading chart data…</div>
+        </div>
+
+        <div class="controls">
+          <div class="control-section">
+            <span>Time</span>
+            <div class="pill-group" id="timeGroup"></div>
+          </div>
+          <div class="control-section">
+            <span>Overlays</span>
+            <button class="pill" data-ind="volume">Volume</button>
+            <button class="pill" data-ind="ema20">EMA 20</button>
+            <button class="pill" data-ind="ema50">EMA 50</button>
+            <button class="pill" data-ind="sma200">SMA 200</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="card">
+        <h3 style="margin:0 0 12px 0;font-size:1rem">Macro Indicators</h3>
+        <div class="indicators">
+          <label><input type="checkbox" data-ind="macd" /><span>MACD (12,26,9)</span></label>
+          <label><input type="checkbox" data-ind="rsi" /><span>RSI (14)</span></label>
+          <label><input type="checkbox" data-ind="stochRsi" /><span>Stoch RSI (14,3,3)</span></label>
+        </div>
+        <div class="status">
+          <div class="dot ok" id="statusDot"></div>
+          <span id="statusText">Ready</span>
+          <span id="lastUpdate">Updated —</span>
+        </div>
+        <div class="footer-note" style="margin-top:12px">
+          Updates are spaced at least 60s apart to respect free API tiers.
+          CoinGecko is used first; if rate-limited, the app automatically falls back to Binance.
+          Data is cached in your browser so the UI stays usable during outages.
+        </div>
+      </div>
+
+      <div class="card footer-note">
+        <strong>Tip:</strong> Type a coin name or ticker in the header search. The default view is CKB (Nervos Network). OHLC granularity depends on the selected horizon and the active API source (CoinGecko or Binance).
+      </div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const API_BASE = 'https://api.coingecko.com/api/v3';
+    const BINANCE_BASE = 'https://api.binance.com/api/v3';
+    const DEFAULT_COIN = {
+      id: 'nervos-network',
+      symbol: 'ckb',
+      name: 'Nervos Network',
+      thumb: 'https://assets.coingecko.com/coins/images/9565/small/nervos.png'
+    };
+    const HORIZONS = [
+      { label: '1D', days: 1 },
+      { label: '7D', days: 7 },
+      { label: '30D', days: 30 },
+      { label: '90D', days: 90 },
+      { label: '180D', days: 180 },
+      { label: '1Y', days: 365 },
+      { label: 'MAX', days: 'max' }
+    ];
+    const UPDATE_INTERVAL_MS = 60000;
+    const MIN_RETRY_MS = 30000;
+
+    let state = {
+      coin: DEFAULT_COIN,
+      horizon: 30,
+      indicators: { volume: false, ema20: false, ema50: false, sma200: false, macd: false, rsi: false, stochRsi: false },
+      auto: true,
+      chart: null,
+      panes: {},
+      series: {},
+      ohlc: [],
+      lastPrice: null,
+      nextAllowed: 0,
+      retryIn: MIN_RETRY_MS,
+      timer: null,
+      searchCache: new Map(),
+      searchTimer: null,
+      binanceSymbols: null
+    };
+
+    const $ = (sel) => document.querySelector(sel);
+    const fmt = {
+      price: (n) => {
+        if (n == null) return '—';
+        if (n >= 1) return '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        // For sub-$1 prices, use enough decimals to show 6 significant digits without trailing zeros
+        return '$' + n.toLocaleString(undefined, { maximumSignificantDigits: 6, minimumSignificantDigits: 1 });
+      },
+      compact: (n) => n == null ? '—' : '$' + Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 2 }).format(n),
+      num: (n) => n == null ? '—' : Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 2 }).format(n),
+      pct: (n) => n == null ? '—' : (n >= 0 ? '+' : '') + n.toFixed(2) + '%'
+    };
+
+    function chartPriceFormatter(price) {
+      if (price >= 1) return price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return price.toLocaleString(undefined, { maximumSignificantDigits: 6, minimumSignificantDigits: 1 });
+    }
+
+    function computeMinMove(data) {
+      if (!data || !data.length) return 1e-8;
+      let min = Infinity;
+      data.forEach(d => { min = Math.min(min, d.low, d.open, d.close, d.high); });
+      if (!isFinite(min) || min === 0) return 1e-8;
+      const s = min.toFixed(20).replace(/^0\./, '');
+      let leadingZeros = 0;
+      for (let i = 0; i < s.length; i++) {
+        if (s[i] === '0') leadingZeros++; else break;
+      }
+      return Math.pow(10, -(leadingZeros + 6));
+    }
+
+    const cache = {
+      key: (id) => 'coinAnalyzer_' + id,
+      ohlcKey: (id, horizon) => 'coinAnalyzer_ohlc_' + id + '_' + horizon,
+      get: (id) => { try { const r = localStorage.getItem(cache.key(id)); return r ? JSON.parse(r) : null; } catch { return null; } },
+      set: (id, data) => { try { localStorage.setItem(cache.key(id), JSON.stringify({ ...data, cachedAt: Date.now() })); } catch {} },
+      getOhlc: (id, horizon) => { try { const r = localStorage.getItem(cache.ohlcKey(id, horizon)); return r ? JSON.parse(r) : null; } catch { return null; } },
+      setOhlc: (id, horizon, data) => { try { localStorage.setItem(cache.ohlcKey(id, horizon), JSON.stringify({ data, cachedAt: Date.now() })); } catch {} }
+    };
+
+    function showToast(msg, isError = false) {
+      const t = $('#toast');
+      t.textContent = msg;
+      t.className = 'toast' + (isError ? ' error' : '') + ' show';
+      setTimeout(() => t.classList.remove('show'), 4000);
+    }
+
+    function setStatus(text, type = 'ok') {
+      $('#statusText').textContent = text;
+      const dot = $('#statusDot');
+      dot.className = 'dot ' + type;
+    }
+
+    async function respectfulFetch(url, options = {}) {
+      const now = Date.now();
+      if (now < state.nextAllowed) {
+        const wait = state.nextAllowed - now;
+        setStatus(`Rate-limited: waiting ${Math.ceil(wait / 1000)}s`, 'warn');
+        await new Promise(r => setTimeout(r, wait));
+      }
+      try {
+        const res = await fetch(url, options);
+        if (res.status === 429) {
+          state.retryIn = Math.min(state.retryIn * 2, 300000);
+          state.nextAllowed = Date.now() + state.retryIn;
+          throw new Error(`Rate limited. Backing off ${state.retryIn / 1000}s.`);
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        state.retryIn = MIN_RETRY_MS;
+        return await res.json();
+      } catch (e) {
+        throw e;
+      }
+    }
+
+    function binanceSymbol(coin) { return (coin.symbol || coin.id).toUpperCase() + 'USDT'; }
+
+    function binanceHorizon(days) {
+      // Map horizon days to Binance kline interval + limit (max 1000)
+      if (days === 1) return { interval: '1h', limit: 24 };
+      if (days === 7) return { interval: '1h', limit: 168 };
+      if (days === 30) return { interval: '4h', limit: 180 };
+      if (days === 90) return { interval: '1d', limit: 90 };
+      if (days === 180) return { interval: '1d', limit: 180 };
+      if (days === 365) return { interval: '1d', limit: 365 };
+      return { interval: '1d', limit: 1000 }; // max
+    }
+
+    async function fetchBinancePrice(coin) {
+      const sym = binanceSymbol(coin);
+      const data = await respectfulFetch(`${BINANCE_BASE}/ticker/24hr?symbol=${sym}`);
+      return {
+        id: coin.id,
+        name: coin.name,
+        symbol: coin.symbol,
+        thumb: coin.thumb,
+        image: coin.thumb,
+        current_price: parseFloat(data.lastPrice),
+        price_change_percentage_24h: parseFloat(data.priceChangePercent),
+        market_cap: null, // Binance does not provide market cap
+        total_volume: parseFloat(data.volume) * parseFloat(data.lastPrice),
+        high_24h: parseFloat(data.highPrice),
+        low_24h: parseFloat(data.lowPrice),
+        circulating_supply: null,
+        market_cap_rank: null
+      };
+    }
+
+    async function fetchBinanceOHLC(coin, days) {
+      const sym = binanceSymbol(coin);
+      const { interval, limit } = binanceHorizon(days);
+      const raw = await respectfulFetch(`${BINANCE_BASE}/klines?symbol=${sym}&interval=${interval}&limit=${limit}`);
+      // Binance kline: [openTime, open, high, low, close, volume, closeTime, quoteVolume, trades, ...]
+      return raw.map(k => ({
+        time: Math.round(k[0] / 1000),
+        open: parseFloat(k[1]),
+        high: parseFloat(k[2]),
+        low: parseFloat(k[3]),
+        close: parseFloat(k[4]),
+        volume: parseFloat(k[5])
+      }));
+    }
+
+    function calculateEMA(data, period) {
+      if (!data || data.length < period) return [];
+      const k = 2 / (period + 1);
+      const out = [];
+      let ema = data.slice(0, period).reduce((a, b) => a + b, 0) / period;
+      for (let i = 0; i < data.length; i++) {
+        if (i < period - 1) { out.push(null); continue; }
+        if (i === period - 1) { out.push(ema); continue; }
+        ema = data[i] * k + ema * (1 - k);
+        out.push(ema);
+      }
+      return out;
+    }
+
+    function calculateSMA(data, period) {
+      if (!data || data.length < period) return [];
+      const out = [];
+      for (let i = 0; i < data.length; i++) {
+        if (i < period - 1) { out.push(null); continue; }
+        let sum = 0;
+        for (let j = 0; j < period; j++) sum += data[i - j];
+        out.push(sum / period);
+      }
+      return out;
+    }
+
+    function calculateRSI(closes, period = 14) {
+      if (closes.length < period + 1) return [];
+      const out = new Array(closes.length).fill(null);
+      let gains = 0, losses = 0;
+      for (let i = 1; i <= period; i++) {
+        const ch = closes[i] - closes[i - 1];
+        if (ch > 0) gains += ch; else losses -= ch;
+      }
+      let avgGain = gains / period;
+      let avgLoss = losses / period;
+      out[period] = avgLoss === 0 ? 100 : 100 - (100 / (1 + avgGain / avgLoss));
+      for (let i = period + 1; i < closes.length; i++) {
+        const ch = closes[i] - closes[i - 1];
+        const g = ch > 0 ? ch : 0;
+        const l = ch < 0 ? -ch : 0;
+        avgGain = (avgGain * (period - 1) + g) / period;
+        avgLoss = (avgLoss * (period - 1) + l) / period;
+        out[i] = avgLoss === 0 ? 100 : 100 - (100 / (1 + avgGain / avgLoss));
+      }
+      return out;
+    }
+
+    function calculateMACD(closes) {
+      const ema12 = calculateEMA(closes, 12);
+      const ema26 = calculateEMA(closes, 26);
+      const macd = closes.map((_, i) => ema12[i] != null && ema26[i] != null ? ema12[i] - ema26[i] : null);
+      const signalArr = [];
+      let signal = null;
+      const valid = macd.map((v, i) => v != null ? i : -1).filter(i => i !== -1);
+      if (valid.length < 9) return { macd: [], signal: [], hist: [] };
+      const start = valid[8];
+      let sum = 0;
+      for (let i = 0; i < 9; i++) sum += macd[valid[i]];
+      signal = sum / 9;
+      for (let i = 0; i < closes.length; i++) {
+        if (macd[i] == null) { signalArr.push(null); continue; }
+        if (i < valid[8]) { signalArr.push(null); continue; }
+        signalArr.push(signal);
+        signal = (macd[i] * 2 / 10) + (signal * 8 / 10);
+      }
+      const hist = closes.map((_, i) => macd[i] != null && signalArr[i] != null ? macd[i] - signalArr[i] : null);
+      return { macd, signal: signalArr, hist };
+    }
+
+    function calculateStochRSI(closes, rsiPeriod = 14, kPeriod = 3, dPeriod = 3) {
+      const rsi = calculateRSI(closes, rsiPeriod);
+      const k = new Array(closes.length).fill(null);
+      const d = new Array(closes.length).fill(null);
+      for (let i = rsiPeriod + kPeriod - 1; i < closes.length; i++) {
+        let min = Infinity, max = -Infinity;
+        for (let j = 0; j < kPeriod; j++) {
+          const v = rsi[i - j];
+          if (v != null) { min = Math.min(min, v); max = Math.max(max, v); }
+        }
+        const range = max - min;
+        k[i] = range === 0 ? 0 : ((rsi[i] - min) / range) * 100;
+      }
+      for (let i = rsiPeriod + kPeriod + dPeriod - 2; i < closes.length; i++) {
+        let sum = 0, c = 0;
+        for (let j = 0; j < dPeriod; j++) { if (k[i - j] != null) { sum += k[i - j]; c++; } }
+        d[i] = c ? sum / c : null;
+      }
+      return { k, d };
+    }
+
+    function createChart() {
+      if (state.chart) { state.chart.remove(); state.panes = {}; state.series = {}; }
+      const wrap = $('#chart');
+      wrap.innerHTML = '';
+      state.chart = LightweightCharts.createChart(wrap, {
+        layout: { background: { color: '#1a1e28' }, textColor: '#e6e9ef' },
+        grid: { vertLines: { color: '#262b36' }, horzLines: { color: '#262b36' } },
+        crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+        rightPriceScale: { borderColor: '#262b36' },
+        timeScale: { borderColor: '#262b36', timeVisible: true },
+        autoSize: true
+      });
+      state.panes.main = state.chart;
+      state.series.candle = state.chart.addSeries(LightweightCharts.CandlestickSeries, {
+        upColor: '#00d084', downColor: '#ff4d6d', borderVisible: false,
+        wickUpColor: '#00d084', wickDownColor: '#ff4d6d',
+        priceFormat: { type: 'custom', minMove: computeMinMove(state.ohlc), formatter: chartPriceFormatter }
+      });
+    }
+
+    function ensurePane(name, height = 120) {
+      if (state.panes[name]) return state.panes[name];
+      const pane = state.chart.addPane({ height });
+      state.panes[name] = pane;
+      return pane;
+    }
+
+    function removeIndicatorSeries(names) {
+      names.forEach(n => {
+        if (state.series[n]) {
+          try { state.series[n].remove(); } catch {}
+          delete state.series[n];
+        }
+      });
+    }
+
+    function removePane(name) {
+      if (state.panes[name]) {
+        try { state.chart.removePane(state.panes[name]); } catch {}
+        delete state.panes[name];
+      }
+    }
+
+    function updateTimeScale() {
+      const g = $('#timeGroup');
+      g.innerHTML = '';
+      HORIZONS.forEach(h => {
+        const b = document.createElement('button');
+        b.className = 'pill' + (state.horizon === h.days ? ' active' : '');
+        b.textContent = h.label;
+        b.onclick = () => { state.horizon = h.days; loadChart(); updateTimeScale(); };
+        g.appendChild(b);
+      });
+    }
+
+    function updateIndicatorButtons() {
+      document.querySelectorAll('[data-ind]').forEach(el => {
+        const key = el.dataset.ind;
+        const active = state.indicators[key];
+        if (el.tagName === 'BUTTON') el.classList.toggle('active', active);
+        if (el.tagName === 'INPUT') el.checked = active;
+      });
+    }
+
+    function renderIndicators() {
+      const data = state.ohlc;
+      if (!data || data.length === 0) return;
+      const times = data.map(d => d.time);
+      const closes = data.map(d => d.close);
+      // Volume (overlay on main pane, separate price scale)
+      if (state.indicators.volume) {
+        if (!state.series.volume) {
+          state.series.volume = state.chart.addSeries(LightweightCharts.HistogramSeries, {
+            color: '#4dabf7', priceFormat: { type: 'volume' }, priceScaleId: 'volume',
+            scaleMargins: { top: 0.85, bottom: 0 }
+          });
+        }
+        const volData = data.map(d => ({ time: d.time, value: d.volume || 0, color: d.close >= d.open ? '#00d08480' : '#ff4d6d80' }));
+        state.series.volume.setData(volData);
+      } else {
+        removeIndicatorSeries(['volume']);
+      }
+
+      // Moving averages
+      ['ema20', 'ema50', 'sma200'].forEach(key => {
+        if (state.indicators[key]) {
+          if (!state.series[key]) {
+            const colors = { ema20: '#ffcc00', ema50: '#4dabf7', sma200: '#a855f7' };
+            state.series[key] = state.chart.addSeries(LightweightCharts.LineSeries, {
+              color: colors[key], lineWidth: 2, title: key.toUpperCase(),
+              priceFormat: { type: 'custom', minMove: computeMinMove(state.ohlc), formatter: chartPriceFormatter }
+            });
+          }
+          const calc = key === 'ema20' ? calculateEMA(closes, 20) : key === 'ema50' ? calculateEMA(closes, 50) : calculateSMA(closes, 200);
+          state.series[key].setData(times.map((t, i) => calc[i] != null ? { time: t, value: calc[i] } : null).filter(Boolean));
+        } else {
+          removeIndicatorSeries([key]);
+        }
+      });
+
+      // MACD
+      if (state.indicators.macd) {
+        const pane = ensurePane('macd', 110);
+        if (!state.series.macdLine) {
+          state.series.macdLine = pane.addSeries(LightweightCharts.LineSeries, { color: '#4dabf7', lineWidth: 1.5, title: 'MACD' });
+          state.series.signalLine = pane.addSeries(LightweightCharts.LineSeries, { color: '#ffcc00', lineWidth: 1.5, title: 'Signal' });
+          state.series.macdHist = pane.addSeries(LightweightCharts.HistogramSeries, { color: '#a855f7', title: 'Hist' });
+        }
+        const { macd, signal, hist } = calculateMACD(closes);
+        const zip = (arr) => times.map((t, i) => arr[i] != null ? { time: t, value: arr[i] } : null).filter(Boolean);
+        state.series.macdLine.setData(zip(macd));
+        state.series.signalLine.setData(zip(signal));
+        state.series.macdHist.setData(zip(hist).map(x => ({ ...x, color: x.value >= 0 ? '#00d084' : '#ff4d6d' })));
+      } else {
+        removeIndicatorSeries(['macdLine', 'signalLine', 'macdHist']);
+        removePane('macd');
+      }
+
+      // RSI
+      if (state.indicators.rsi) {
+        const pane = ensurePane('rsi', 100);
+        if (!state.series.rsi) {
+          state.series.rsi = pane.addSeries(LightweightCharts.LineSeries, { color: '#ffcc00', lineWidth: 1.5, title: 'RSI', autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+          pane.addSeries(LightweightCharts.LineSeries, { color: '#ff4d6d', lineStyle: LightweightCharts.LineStyle.Dashed, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) }).setData(times.map(t => ({ time: t, value: 70 })));
+          pane.addSeries(LightweightCharts.LineSeries, { color: '#00d084', lineStyle: LightweightCharts.LineStyle.Dashed, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) }).setData(times.map(t => ({ time: t, value: 30 })));
+        }
+        const rsi = calculateRSI(closes, 14);
+        state.series.rsi.setData(times.map((t, i) => rsi[i] != null ? { time: t, value: rsi[i] } : null).filter(Boolean));
+      } else {
+        removeIndicatorSeries(['rsi']);
+        removePane('rsi');
+      }
+
+      // StochRSI
+      if (state.indicators.stochRsi) {
+        const pane = ensurePane('stochRsi', 100);
+        if (!state.series.stochK) {
+          state.series.stochK = pane.addSeries(LightweightCharts.LineSeries, { color: '#4dabf7', lineWidth: 1.5, title: '%K', autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+          state.series.stochD = pane.addSeries(LightweightCharts.LineSeries, { color: '#ff4d6d', lineWidth: 1.5, title: '%D', autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+        }
+        const { k, d } = calculateStochRSI(closes, 14, 3, 3);
+        state.series.stochK.setData(times.map((t, i) => k[i] != null ? { time: t, value: k[i] } : null).filter(Boolean));
+        state.series.stochD.setData(times.map((t, i) => d[i] != null ? { time: t, value: d[i] } : null).filter(Boolean));
+      } else {
+        removeIndicatorSeries(['stochK', 'stochD']);
+        removePane('stochRsi');
+      }
+    }
+
+    async function loadChart() {
+      $('#chartLoading').style.display = 'flex';
+      setStatus('Loading OHLC…', 'ok');
+      const cached = cache.getOhlc(state.coin.id, state.horizon);
+      if (cached && cached.data && cached.data.length) {
+        state.ohlc = cached.data;
+        createChart();
+        state.series.candle.setData(state.ohlc);
+        renderIndicators();
+        state.chart.timeScale().fitContent();
+        setStatus('Showing cached chart', 'warn');
+      }
+      let ohlc = null;
+      let source = 'CoinGecko';
+      try {
+        const ohlcRaw = await respectfulFetch(`${API_BASE}/coins/${state.coin.id}/ohlc?vs_currency=usd&days=${state.horizon}`);
+        if (!Array.isArray(ohlcRaw) || ohlcRaw.length === 0) throw new Error('No OHLC data returned');
+        ohlc = ohlcRaw.map(c => ({
+          time: Math.round(c[0] / 1000),
+          open: c[1], high: c[2], low: c[3], close: c[4],
+          volume: null
+        }));
+
+        // Only enrich volume when overlay is on, to save API calls
+        if (state.indicators.volume) {
+          try {
+            const days = state.horizon === 'max' ? 365 : state.horizon;
+            if (days <= 365) {
+              const market = await respectfulFetch(`${API_BASE}/coins/${state.coin.id}/market_chart?vs_currency=usd&days=${days}`);
+              if (market && market.total_volumes) {
+                const volMap = new Map(market.total_volumes.map(v => [Math.round(v[0] / 1000), v[1]]));
+                ohlc.forEach(c => { c.volume = volMap.get(c.time) || 0; });
+              }
+            }
+          } catch {}
+        }
+      } catch (cgErr) {
+        try {
+          ohlc = await fetchBinanceOHLC(state.coin, state.horizon);
+          source = 'Binance';
+        } catch (bnErr) {
+          if (!cached || !cached.data || !cached.data.length) {
+            setStatus('Chart failed', 'err');
+            showToast('Could not load chart: ' + cgErr.message, true);
+          } else {
+            setStatus('Showing cached chart', 'warn');
+            showToast('Live chart unavailable; showing cached data.', true);
+          }
+          $('#chartLoading').style.display = 'none';
+          return;
+        }
+      }
+      state.ohlc = ohlc;
+      cache.setOhlc(state.coin.id, state.horizon, state.ohlc);
+      createChart();
+      state.series.candle.setData(state.ohlc);
+      renderIndicators();
+      state.chart.timeScale().fitContent();
+      setStatus('Chart ready (' + source + ')', 'ok');
+      $('#chartLoading').style.display = 'none';
+    }
+
+    async function loadVolume() {
+      if (!state.ohlc || !state.ohlc.length) return;
+      const hasVolume = state.ohlc.some(c => c.volume);
+      if (hasVolume) return;
+      try {
+        const days = state.horizon === 'max' ? 365 : state.horizon;
+        if (days > 365) return;
+        setStatus('Loading volume…', 'ok');
+        const market = await respectfulFetch(`${API_BASE}/coins/${state.coin.id}/market_chart?vs_currency=usd&days=${days}`);
+        if (market && market.total_volumes) {
+          const volMap = new Map(market.total_volumes.map(v => [Math.round(v[0] / 1000), v[1]]));
+          state.ohlc.forEach(c => { c.volume = volMap.get(c.time) || 0; });
+          cache.setOhlc(state.coin.id, state.horizon, state.ohlc);
+          renderIndicators();
+        }
+      } catch (e) {
+        showToast('Volume data unavailable: ' + e.message, true);
+      }
+    }
+
+    function renderPrice(m, fromCache = false) {
+      state.lastPrice = m.current_price;
+      $('#coinLogo').src = m.image || m.thumb || state.coin.thumb;
+      $('#coinLogo').alt = m.name;
+      $('#coinName').textContent = m.name;
+      $('#coinSymbol').textContent = m.symbol;
+      $('#priceDisplay').textContent = fmt.price(m.current_price);
+      const ch = m.price_change_percentage_24h;
+      const chEl = $('#changeDisplay');
+      chEl.textContent = fmt.pct(ch);
+      chEl.className = 'change ' + (ch >= 0 ? 'up' : 'down');
+      $('#mcap').textContent = fmt.compact(m.market_cap);
+      $('#volume').textContent = fmt.compact(m.total_volume);
+      $('#high24').textContent = fmt.price(m.high_24h);
+      $('#low24').textContent = fmt.price(m.low_24h);
+      $('#supply').textContent = fmt.num(m.circulating_supply) + ' ' + m.symbol.toUpperCase();
+      $('#rank').textContent = m.market_cap_rank ? '#' + m.market_cap_rank : '—';
+      $('#lastUpdate').textContent = (fromCache ? 'Cached ' : 'Updated ') + new Date(m.cachedAt || Date.now()).toLocaleTimeString();
+    }
+
+    async function loadPrice() {
+      setStatus('Updating price…', 'ok');
+      const cached = cache.get(state.coin.id);
+      if (cached) renderPrice(cached, true);
+      let m = null;
+      let source = 'CoinGecko';
+      try {
+        const data = await respectfulFetch(`${API_BASE}/coins/${state.coin.id}`);
+        if (!data || !data.market_data) throw new Error('No market data');
+        const md = data.market_data;
+        m = {
+          id: data.id,
+          name: data.name,
+          symbol: data.symbol,
+          thumb: data.image?.small || data.image?.thumb,
+          image: data.image?.small,
+          current_price: md.current_price?.usd,
+          price_change_percentage_24h: md.price_change_percentage_24h,
+          market_cap: md.market_cap?.usd,
+          total_volume: md.total_volume?.usd,
+          high_24h: md.high_24h?.usd,
+          low_24h: md.low_24h?.usd,
+          circulating_supply: md.circulating_supply,
+          market_cap_rank: md.market_cap_rank
+        };
+      } catch (cgErr) {
+        try {
+          m = await fetchBinancePrice(state.coin);
+          source = 'Binance';
+        } catch (bnErr) {
+          if (!cached) {
+            setStatus('Price update failed', 'err');
+            showToast('Price update failed: ' + cgErr.message, true);
+            return;
+          }
+          setStatus('Showing cached price', 'warn');
+          showToast('Live price unavailable; showing cached data.', true);
+          return;
+        }
+      }
+      renderPrice(m, false);
+      cache.set(state.coin.id, m);
+      setStatus('Live (' + source + ')', 'ok');
+    }
+
+    async function loadBinanceSymbols() {
+      if (state.binanceSymbols) return state.binanceSymbols;
+      try {
+        const info = await respectfulFetch(`${BINANCE_BASE}/exchangeInfo`);
+        const symbols = (info.symbols || [])
+          .filter(s => s.quoteAsset === 'USDT' && s.status === 'TRADING')
+          .map(s => ({
+            id: s.baseAsset.toLowerCase(),
+            symbol: s.baseAsset.toLowerCase(),
+            name: s.baseAsset,
+            thumb: null,
+            market_cap_rank: null
+          }));
+        state.binanceSymbols = symbols;
+        return symbols;
+      } catch {
+        return [];
+      }
+    }
+
+    async function searchCoins(query) {
+      if (!query || query.length < 2) return;
+      const cacheKey = query.toLowerCase();
+      if (state.searchCache.has(cacheKey)) return renderSearch(state.searchCache.get(cacheKey));
+      try {
+        const res = await respectfulFetch(`${API_BASE}/search?query=${encodeURIComponent(query)}`);
+        const coins = (res.coins || []).slice(0, 20);
+        state.searchCache.set(cacheKey, coins);
+        renderSearch(coins);
+      } catch {
+        // Fallback to Binance symbol list
+        const symbols = await loadBinanceSymbols();
+        const q = query.toLowerCase();
+        const matches = symbols
+          .filter(s => s.symbol.includes(q) || s.name.toLowerCase().includes(q))
+          .slice(0, 20);
+        renderSearch(matches);
+      }
+    }
+
+    function renderSearch(coins) {
+      const box = $('#searchResults');
+      box.innerHTML = '';
+      if (!coins.length) { box.classList.remove('open'); return; }
+      coins.forEach(c => {
+        const row = document.createElement('div');
+        row.className = 'coin-row';
+        const img = c.thumb ? `<img src="${c.thumb}" alt="" loading="lazy">` : `<div style="width:22px;height:22px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;text-transform:uppercase">${c.symbol.slice(0,2)}</div>`;
+        row.innerHTML = `${img}<div><strong>${c.name}</strong> <span class="symbol">${c.symbol}</span></div><small>#${c.market_cap_rank || '—'}</small>`;
+        row.onclick = () => selectCoin(c);
+        box.appendChild(row);
+      });
+      box.classList.add('open');
+    }
+
+    function selectCoin(coin) {
+      state.coin = coin;
+      $('#searchInput').value = '';
+      $('#searchResults').classList.remove('open');
+      loadPrice();
+      loadChart();
+    }
+
+    function setupEvents() {
+      $('#searchInput').addEventListener('input', (e) => {
+        clearTimeout(state.searchTimer);
+        const q = e.target.value.trim();
+        if (!q) { $('#searchResults').classList.remove('open'); return; }
+        state.searchTimer = setTimeout(() => searchCoins(q), 350);
+      });
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.search-wrap')) $('#searchResults').classList.remove('open');
+      });
+
+      document.querySelectorAll('[data-ind]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          const key = e.currentTarget.dataset.ind;
+          state.indicators[key] = !state.indicators[key];
+          updateIndicatorButtons();
+          renderIndicators();
+          if (key === 'volume' && state.indicators.volume) loadVolume();
+        });
+      });
+
+      $('#refreshBtn').addEventListener('click', () => { loadPrice(); loadChart(); });
+      $('#autoBtn').addEventListener('click', () => {
+        state.auto = !state.auto;
+        $('#autoBtn').classList.toggle('active', state.auto);
+        scheduleUpdate();
+      });
+
+      window.addEventListener('resize', () => { if (state.chart) state.chart.applyOptions({}); });
+    }
+
+    function scheduleUpdate() {
+      if (state.timer) clearInterval(state.timer);
+      if (!state.auto) return;
+      state.timer = setInterval(() => { loadPrice(); }, UPDATE_INTERVAL_MS);
+    }
+
+    async function init() {
+      if (location.protocol === 'file:') {
+        $('#fileWarning').classList.add('show');
+        setStatus('File URL blocked by CORS', 'warn');
+      }
+      createChart();
+      updateTimeScale();
+      updateIndicatorButtons();
+      setupEvents();
+      await loadPrice();
+      await loadChart();
+      scheduleUpdate();
+    }
+
+    init();
+  </script>
+</body>
+</html>
